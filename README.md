@@ -27,7 +27,7 @@ The conversion helpers preserve element values and ordering semantics of the tar
 ## Requirements
 
 - C++23 compiler
-- CMake >= 3.26
+- CMake >= 3.26.4
 - Git submodules initialized (the header uses `dkyb/traits.h` from `TypeTraits`)
 - GoogleTest (only for tests)
 

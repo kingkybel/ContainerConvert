@@ -33,7 +33,7 @@ jobs:
     with:
       dependency-name: typetraits
       dependency-version: main
-      cmake-version: 3.28.3
+      cmake-version: 3.26.4
 
   build:
     # The CMake configure and build commands are platform agnostic and should work equally well on Windows or Mac.
@@ -46,12 +46,12 @@ jobs:
       - debugtrace
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         submodules: recursive
 
     - name: Restore gtest cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: build/dkyb-cache
         key: deps-gtest-1.17.0-${{ hashFiles('cmake/**') }}
@@ -60,7 +60,7 @@ jobs:
           deps-gtest-
 
     - name: Restore boost cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: build/dkyb-cache
         key: deps-boost-1.90.0-${{ hashFiles('cmake/**') }}
@@ -69,7 +69,7 @@ jobs:
           deps-boost-
 
     - name: Restore typetraits cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: build/dkyb-cache
         key: deps-typetraits-main-${{ hashFiles('cmake/**') }}
@@ -78,7 +78,7 @@ jobs:
           deps-typetraits-
 
     - name: Restore debugtrace cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: build/dkyb-cache
         key: deps-debugtrace-main-${{ hashFiles('cmake/**') }}
@@ -114,12 +114,12 @@ jobs:
       BUILD_TYPE: Coverage
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         submodules: recursive
 
     - name: Cache gtest
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       id: cache-gtest
       with:
         path: ~/gtest
@@ -148,7 +148,7 @@ jobs:
         fi
 
     - name: Cache boost
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       id: cache-boost
       with:
         path: ~/boost
@@ -223,7 +223,7 @@ jobs:
 
     - name: Create coverage report
       run: |
-        lcov --capture           --ignore-errors mismatch,unused,empty           --directory "${{github.workspace}}/${{env.BUILD_DIR}}"           --output-file coverage.info           --rc branch_coverage=1           --rc geninfo_unexecuted_blocks=1
+        lcov --capture           --ignore-errors inconsistent,mismatch,unused,empty           --directory "${{github.workspace}}/${{env.BUILD_DIR}}"           --output-file coverage.info           --rc branch_coverage=1           --rc geninfo_unexecuted_blocks=1
         lcov --remove coverage.info           --ignore-errors mismatch,unused,empty           "/usr/*"           "${{github.workspace}}/test/*"           "${{github.workspace}}/DebugTrace/*"           "${{github.workspace}}/TypeTraits/*"           "${{github.workspace}}/ContainerConvert/*"           "*/_deps/*"           --output-file coverage.filtered.info           --rc branch_coverage=1           --rc geninfo_unexecuted_blocks=1
         genhtml coverage.filtered.info --branch-coverage --ignore-errors source --output-directory coverage-html
         lcov --summary coverage.filtered.info --ignore-errors mismatch,unused,empty --rc branch_coverage=1 --rc geninfo_unexecuted_blocks=1 | tee coverage-summary.txt
@@ -240,7 +240,7 @@ jobs:
         echo "Open `coverage-html/index.html` after download." >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload coverage artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ github.event.repository.name }}-unit-test-coverage-report
         path: |
@@ -250,7 +250,7 @@ jobs:
         if-no-files-found: error
 
     - name: Upload HTML coverage report
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ github.event.repository.name }}-coverage-html-report
         path: coverage-html/
@@ -264,7 +264,7 @@ jobs:
       BUILD_TYPE: Release
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: 'recursive'
@@ -275,7 +275,7 @@ jobs:
           sudo apt-get install -y build-essential cmake ninja-build curl unzip
 
       - name: Cache gtest
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: cache-gtest
         with:
           path: ~/gtest
@@ -304,7 +304,7 @@ jobs:
           fi
 
       - name: Cache boost
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: cache-boost
         with:
           path: ~/boost
@@ -354,7 +354,7 @@ jobs:
           build-wrapper-linux-x86-64 --out-dir bw-output cmake --build "${{env.BUILD_DIR}}" --parallel
 
       - name: Sonar scan
-        uses: SonarSource/sonarqube-scan-action@v6
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:

@@ -7,5 +7,5 @@ target_link_libraries(run_tests
         gtest
         gtest_main
 )
-add_test(NAME run_tests COMMAND run_tests)
-
+include(GoogleTest)
+gtest_discover_tests(run_tests)
