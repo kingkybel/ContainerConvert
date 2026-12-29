@@ -31,6 +31,8 @@ The conversion helpers preserve element values and ordering semantics of the tar
 - Git submodules initialized (the header uses `dkyb/traits.h` from `TypeTraits`)
 - GoogleTest (only for tests)
 
+GitHub Actions tool and dependency version pins are configured in [`.github/versions.env`](.github/versions.env).
+
 ## Quick Start
 
 ```bash

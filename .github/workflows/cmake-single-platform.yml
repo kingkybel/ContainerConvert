@@ -4,9 +4,9 @@ name: CMake and SonarQube
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
   workflow_dispatch:
 
 env:
@@ -15,26 +15,28 @@ env:
   BUILD_TYPE: RelWithDebInfo
 
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      GCC_VERSION: ${{ steps.read.outputs.GCC_VERSION }}
+      GTEST_VERSION: ${{ steps.read.outputs.GTEST_VERSION }}
+      BOOST_VERSION: ${{ steps.read.outputs.BOOST_VERSION }}
+      CMAKE_VERSION: ${{ steps.read.outputs.CMAKE_VERSION }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Read version variables
+        id: read
+        run: bash cmake-common/scripts/read-versions.sh .github/versions.env "$GITHUB_OUTPUT"
+
   gtest:
+    needs: versions
     uses: kingkybel/CMakeCommon/.github/workflows/dependency-cache.yml@main
     with:
       dependency-name: gtest
-      dependency-version: 1.17.0
-
-  debugtrace:
-    uses: kingkybel/CMakeCommon/.github/workflows/dependency-cache.yml@main
-    needs: gtest
-    with:
-      dependency-name: debugtrace
-      dependency-version: main
-
-  typetraits:
-    uses: kingkybel/CMakeCommon/.github/workflows/dependency-cache.yml@main
-    needs: debugtrace
-    with:
-      dependency-name: typetraits
-      dependency-version: main
-      cmake-version: 3.26.4
+      dependency-version: ${{ needs.versions.outputs.GTEST_VERSION }}
+      cmake-version: ${{ needs.versions.outputs.CMAKE_VERSION }}
 
   build:
     # The CMake configure and build commands are platform agnostic and should work equally well on Windows or Mac.
@@ -43,364 +45,219 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - gtest
-      - typetraits
-      - debugtrace
+      - versions
+    env:
+      GCC_VERSION: ${{ needs.versions.outputs.GCC_VERSION }}
+      GTEST_VERSION: ${{ needs.versions.outputs.GTEST_VERSION }}
+      BOOST_VERSION: ${{ needs.versions.outputs.BOOST_VERSION }}
+      CC: /usr/bin/gcc-${{ needs.versions.outputs.GCC_VERSION }}
+      CXX: /usr/bin/g++-${{ needs.versions.outputs.GCC_VERSION }}
 
     steps:
-    - uses: actions/checkout@v7
-      with:
-        submodules: recursive
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
-    - name: Install shared GCC 14
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y gcc-14 g++-14 cmake git
-    - name: Resolve declared dependency cache key
-      id: dkyb-dependencies
-      env:
-        DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
-      run: |
-        compiler_version=$(/usr/bin/g++-14 -dumpfullversion -dumpversion)
-        cmake \
-          -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
-          -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
-          -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
-          -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
-          -DDKYB_C_COMPILER=/usr/bin/gcc-14 \
-          -DDKYB_CXX_COMPILER=/usr/bin/g++-14 \
-          -DDKYB_CXX_COMPILER_ID=GNU \
-          -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
-          -P cmake-common/cmake/DkybDependencyBootstrap.cmake
-        manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
-        common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
-        cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
-        key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
-        echo "key=$key" >> "$GITHUB_OUTPUT"
-    - name: Restore dkyb dependency cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: dkyb-dependencies-${{ steps.dkyb-dependencies.outputs.key }}
-    - name: Install shared GCC 14
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y gcc-14 g++-14 cmake git
-    - name: Resolve declared dependency cache key
-      id: dkyb-dependencies-2
-      env:
-        DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
-      run: |
-        compiler_version=$(/usr/bin/g++-14 -dumpfullversion -dumpversion)
-        cmake \
-          -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
-          -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
-          -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
-          -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
-          -DDKYB_C_COMPILER=/usr/bin/gcc-14 \
-          -DDKYB_CXX_COMPILER=/usr/bin/g++-14 \
-          -DDKYB_CXX_COMPILER_ID=GNU \
-          -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
-          -P cmake-common/cmake/DkybDependencyBootstrap.cmake
-        manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
-        common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
-        cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
-        key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
-        echo "key=$key" >> "$GITHUB_OUTPUT"
-    - name: Restore dkyb dependency cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: dkyb-dependencies-${{ steps.dkyb-dependencies-2.outputs.key }}
-    - name: Restore gtest cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: deps-gtest-1.17.0-${{ hashFiles('cmake/**') }}
-        restore-keys: |
-          deps-gtest-1.17.0-
-          deps-gtest-
+      - name: Install configured GCC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y "gcc-${GCC_VERSION}" "g++-${GCC_VERSION}" git
+      - name: Install CMake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: ${{ needs.versions.outputs.CMAKE_VERSION }}
+      - name: Resolve declared dependency cache key
+        id: dkyb-dependencies
+        env:
+          DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
+        run: |
+          compiler_version=$("$CXX" -dumpfullversion -dumpversion)
+          cmake \
+            -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
+            -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
+            -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
+            -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
+            -DDKYB_C_COMPILER="$CC" \
+            -DDKYB_CXX_COMPILER="$CXX" \
+            -DDKYB_CXX_COMPILER_ID=GNU \
+            -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
+            -P cmake-common/cmake/DkybDependencyBootstrap.cmake
+          manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
+          common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
+          cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
+          key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore dkyb dependency cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: dkyb-dependencies-${{ steps.dkyb-dependencies.outputs.key }}
+      - name: Resolve declared dependency cache key
+        id: dkyb-dependencies-2
+        env:
+          DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
+        run: |
+          compiler_version=$("$CXX" -dumpfullversion -dumpversion)
+          cmake \
+            -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
+            -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
+            -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
+            -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
+            -DDKYB_C_COMPILER="$CC" \
+            -DDKYB_CXX_COMPILER="$CXX" \
+            -DDKYB_CXX_COMPILER_ID=GNU \
+            -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
+            -P cmake-common/cmake/DkybDependencyBootstrap.cmake
+          manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
+          common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
+          cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
+          key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore dkyb dependency cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: dkyb-dependencies-${{ steps.dkyb-dependencies-2.outputs.key }}
+      - name: Restore gtest cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: deps-gtest-${{ needs.versions.outputs.GTEST_VERSION }}-${{ hashFiles('cmake/**') }}
+          restore-keys: |
+            deps-gtest-${{ needs.versions.outputs.GTEST_VERSION }}-
+            deps-gtest-
 
-    - name: Restore boost cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: deps-boost-1.90.0-${{ hashFiles('cmake/**') }}
-        restore-keys: |
-          deps-boost-1.90.0-
-          deps-boost-
+      - name: Restore boost cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: deps-boost-${{ needs.versions.outputs.BOOST_VERSION }}-${{ hashFiles('cmake/**') }}
+          restore-keys: |
+            deps-boost-${{ needs.versions.outputs.BOOST_VERSION }}-
+            deps-boost-
 
-    - name: Restore typetraits cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: deps-typetraits-main-${{ hashFiles('cmake/**') }}
-        restore-keys: |
-          deps-typetraits-main-
-          deps-typetraits-
+      - name: Restore typetraits cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: deps-typetraits-main-${{ hashFiles('cmake/**') }}
+          restore-keys: |
+            deps-typetraits-main-
+            deps-typetraits-
 
-    - name: Restore debugtrace cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: deps-debugtrace-main-${{ hashFiles('cmake/**') }}
-        restore-keys: |
-          deps-debugtrace-main-
-          deps-debugtrace-
+      - name: Restore debugtrace cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: deps-debugtrace-main-${{ hashFiles('cmake/**') }}
+          restore-keys: |
+            deps-debugtrace-main-
+            deps-debugtrace-
 
-    - name: Configure CMake
-      # Configure CMake in a 'build' subdirectory. `CMAKE_BUILD_TYPE` is only required if you are using a single-configuration generator such as make.
-      # See https://cmake.org/cmake/help/latest/variable/CMAKE_BUILD_TYPE.html?highlight=cmake_build_type
-      run: cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DDKYB_DEPENDENCY_CACHE_ROOT=${{github.workspace}}/build/dkyb-cache
+      - name: Configure CMake
+        # Configure CMake in a 'build' subdirectory. `CMAKE_BUILD_TYPE` is only required if you are using a single-configuration generator such as make.
+        # See https://cmake.org/cmake/help/latest/variable/CMAKE_BUILD_TYPE.html?highlight=cmake_build_type
+        run: cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DDKYB_DEPENDENCY_CACHE_ROOT=${{github.workspace}}/build/dkyb-cache
 
-    - name: Build
-      # Build your program with the given configuration
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}}
+      - name: Build
+        # Build your program with the given configuration
+        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}}
 
-    - name: Test
-      # Execute tests defined by the CMake configuration.
-      # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
-      run: ctest --test-dir ${{github.workspace}}/build -C ${{env.BUILD_TYPE}} --output-on-failure
+      - name: Test
+        # Execute tests defined by the CMake configuration.
+        # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
+        run: ctest --test-dir ${{github.workspace}}/build -C ${{env.BUILD_TYPE}} --output-on-failure
 
-    - name: Test
-      # Execute tests defined by the CMake configuration.
-      # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
-      run: ctest --test-dir ${{github.workspace}}/build -C ${{env.BUILD_TYPE}} --output-on-failure
-
+      - name: Test
+        # Execute tests defined by the CMake configuration.
+        # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
+        run: ctest --test-dir ${{github.workspace}}/build -C ${{env.BUILD_TYPE}} --output-on-failure
 
   coverage:
-    needs: build
+    needs:
+      - build
+      - versions
     runs-on: ubuntu-latest
     env:
       BUILD_DIR: build-coverage
       BUILD_TYPE: Coverage
+      GCC_VERSION: ${{ needs.versions.outputs.GCC_VERSION }}
+      GTEST_VERSION: ${{ needs.versions.outputs.GTEST_VERSION }}
+      BOOST_VERSION: ${{ needs.versions.outputs.BOOST_VERSION }}
+      CC: /usr/bin/gcc-${{ needs.versions.outputs.GCC_VERSION }}
+      CXX: /usr/bin/g++-${{ needs.versions.outputs.GCC_VERSION }}
 
     steps:
-    - uses: actions/checkout@v7
-      with:
-        submodules: recursive
-
-    - name: Install shared GCC 14
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y gcc-14 g++-14 cmake git
-    - name: Resolve declared dependency cache key
-      id: dkyb-dependencies
-      env:
-        DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
-      run: |
-        compiler_version=$(/usr/bin/g++-14 -dumpfullversion -dumpversion)
-        cmake \
-          -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
-          -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
-          -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
-          -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
-          -DDKYB_C_COMPILER=/usr/bin/gcc-14 \
-          -DDKYB_CXX_COMPILER=/usr/bin/g++-14 \
-          -DDKYB_CXX_COMPILER_ID=GNU \
-          -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
-          -P cmake-common/cmake/DkybDependencyBootstrap.cmake
-        manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
-        common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
-        cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
-        key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
-        echo "key=$key" >> "$GITHUB_OUTPUT"
-    - name: Restore dkyb dependency cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: dkyb-dependencies-${{ steps.dkyb-dependencies.outputs.key }}
-    - name: Install shared GCC 14
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y gcc-14 g++-14 cmake git
-    - name: Resolve declared dependency cache key
-      id: dkyb-dependencies-2
-      env:
-        DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
-      run: |
-        compiler_version=$(/usr/bin/g++-14 -dumpfullversion -dumpversion)
-        cmake \
-          -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
-          -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
-          -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
-          -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
-          -DDKYB_C_COMPILER=/usr/bin/gcc-14 \
-          -DDKYB_CXX_COMPILER=/usr/bin/g++-14 \
-          -DDKYB_CXX_COMPILER_ID=GNU \
-          -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
-          -P cmake-common/cmake/DkybDependencyBootstrap.cmake
-        manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
-        common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
-        cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
-        key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
-        echo "key=$key" >> "$GITHUB_OUTPUT"
-    - name: Restore dkyb dependency cache
-      uses: actions/cache@v6
-      with:
-        path: build/dkyb-cache
-        key: dkyb-dependencies-${{ steps.dkyb-dependencies-2.outputs.key }}
-    - name: Cache gtest
-      uses: actions/cache@v6
-      id: cache-gtest
-      with:
-        path: ~/gtest
-        key: ${{ runner.os }}-gtest-latest
-
-    - name: Install gtest
-      env:
-        CACHE_HIT: ${{steps.cache-gtest.outputs.cache-hit}}
-      run: |
-        if [[ "$CACHE_HIT" == 'true' ]]; then
-          cd ~/gtest
-          sudo cp lib/*.a /usr/lib
-          sudo cp -R ~/gtest/* /usr
-        else
-          git clone https://github.com/google/googletest.git
-          cd googletest
-          mkdir build
-          cd build
-          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" ..
-          cmake --build .
-          mkdir -p ~/gtest
-          cmake --install . --prefix ~/gtest
-          cd ~/gtest
-          sudo cp lib/*.a /usr/lib
-          sudo cp -R ~/gtest/* /usr
-        fi
-
-    - name: Cache boost
-      uses: actions/cache@v6
-      id: cache-boost
-      with:
-        path: ~/boost
-        key: ${{ runner.os }}-boost-1.90.0
-
-    - name: Install Boost
-      env:
-        CACHE_HIT: ${{steps.cache-boost.outputs.cache-hit}}
-      run: |
-        if [[ "$CACHE_HIT" == 'true' ]]; then
-          sudo cp --force --recursive ~/boost/* /usr
-        else
-          BOOST_MAJOR=1
-          BOOST_MID=90
-          BOOST_MINOR=0
-          BOOST_VER=${BOOST_MAJOR}_${BOOST_MID}_${BOOST_MINOR}
-          BOOST_VER_DOT=${BOOST_MAJOR}.${BOOST_MID}.${BOOST_MINOR}
-          wget --quiet -O boost_${BOOST_VER}.tar.gz https://sourceforge.net/projects/boost/files/boost/${BOOST_VER_DOT}/boost_${BOOST_VER}.tar.gz/download
-          tar -xf boost_${BOOST_VER}.tar.gz
-          cd boost_${BOOST_VER}
-          mkdir -p ~/boost
-          ./bootstrap.sh --prefix=/home/runner/boost
-          ./b2 install -j $(nproc) --quiet || { echo "Boost build failed"; exit 1; }
-          sudo cp --force --recursive ~/boost/* /usr
-        fi
-
-    - name: Install TypeTraits
-      run: |
-        mkdir -p ${{github.workspace}}/TypeTraits/build
-        cd ${{github.workspace}}/TypeTraits/build
-        cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -Wno-dev -DCMAKE_INSTALL_PREFIX=/usr -S ..
-        cmake --build . --parallel $(nproc)
-        sudo cmake --install .
-    - name: Install lcov
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y lcov
-
-    - name: Configure CMake (coverage)
-      run: |
-        cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -B ${{github.workspace}}/${{env.BUILD_DIR}} -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
-
-    - name: Build (coverage)
-      run: cmake --build ${{github.workspace}}/${{env.BUILD_DIR}} --config ${{env.BUILD_TYPE}}
-
-    - name: Test (coverage)
-      run: |
-        TEST_COUNT="$(ctest --test-dir "${{github.workspace}}/${{env.BUILD_DIR}}" -N 2>/dev/null | sed -n 's/^Total Tests: //p' | tail -n1)"
-        if [[ -n "${TEST_COUNT}" && "${TEST_COUNT}" -gt 0 ]]; then
-          ctest --test-dir "${{github.workspace}}/${{env.BUILD_DIR}}" -C "${{env.BUILD_TYPE}}" --output-on-failure
-        else
-          mapfile -t TEST_BINS < <(find "${{github.workspace}}/${{env.BUILD_DIR}}" -type f -perm -111 \( -name 'run_tests' -o -name 'test_*' \) | sort)
-          if [[ ${#TEST_BINS[@]} -eq 0 ]]; then
-            echo "No tests registered in CTest and no test executables found"
-            exit 1
-          fi
-          for t in "${TEST_BINS[@]}"; do
-            echo "Running $t"
-            "$t" --gtest_color=no || "$t"
-          done
-        fi
-
-    - name: Check coverage data files
-      run: |
-        GCDA_COUNT="$(find "${{github.workspace}}/${{env.BUILD_DIR}}" -type f -name '*.gcda' | wc -l)"
-        echo "Found ${GCDA_COUNT} .gcda files"
-        if [[ "${GCDA_COUNT}" -eq 0 ]]; then
-          echo "No .gcda files found. Build tree:"
-          find "${{github.workspace}}/${{env.BUILD_DIR}}" -maxdepth 4 -type d | sed -n '1,120p'
-          exit 1
-        fi
-
-    - name: Create coverage report
-      run: |
-        lcov --capture --gcov-tool /usr/bin/gcov-14           --ignore-errors inconsistent,mismatch,unused,empty           --directory "${{github.workspace}}/${{env.BUILD_DIR}}"           --output-file coverage.info           --rc branch_coverage=1           --rc geninfo_unexecuted_blocks=1
-        lcov --remove coverage.info           --ignore-errors mismatch,unused,empty           "/usr/*"           "${{github.workspace}}/test/*"           "${{github.workspace}}/DebugTrace/*"           "${{github.workspace}}/TypeTraits/*"           "${{github.workspace}}/ContainerConvert/*"           "*/_deps/*"           --output-file coverage.filtered.info           --rc branch_coverage=1           --rc geninfo_unexecuted_blocks=1
-        genhtml coverage.filtered.info --branch-coverage --ignore-errors source --output-directory coverage-html
-        lcov --summary coverage.filtered.info --ignore-errors mismatch,unused,empty --rc branch_coverage=1 --rc geninfo_unexecuted_blocks=1 | tee coverage-summary.txt
-
-    - name: Publish coverage summary
-      run: |
-        echo "## Unit Test Coverage Report" >> "$GITHUB_STEP_SUMMARY"
-        echo "" >> "$GITHUB_STEP_SUMMARY"
-        echo '```text' >> "$GITHUB_STEP_SUMMARY"
-        cat coverage-summary.txt >> "$GITHUB_STEP_SUMMARY"
-        echo '```' >> "$GITHUB_STEP_SUMMARY"
-        echo "" >> "$GITHUB_STEP_SUMMARY"
-        echo "HTML report is uploaded as artifact `${{ github.event.repository.name }}-coverage-html-report`." >> "$GITHUB_STEP_SUMMARY"
-        echo "Open `coverage-html/index.html` after download." >> "$GITHUB_STEP_SUMMARY"
-
-    - name: Upload coverage artifacts
-      uses: actions/upload-artifact@v7
-      with:
-        name: ${{ github.event.repository.name }}-unit-test-coverage-report
-        path: |
-          coverage.filtered.info
-          coverage-summary.txt
-          coverage-html/
-        if-no-files-found: error
-
-    - name: Upload HTML coverage report
-      uses: actions/upload-artifact@v7
-      with:
-        name: ${{ github.event.repository.name }}-coverage-html-report
-        path: coverage-html/
-        if-no-files-found: error
-
-  sonar:
-    needs: build
-    runs-on: ubuntu-latest
-    env:
-      BUILD_DIR: build_sonar
-      BUILD_TYPE: Release
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          submodules: 'recursive'
+          submodules: recursive
 
-      - name: Install build tools
+      - name: Install configured GCC
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build curl unzip
-
+          sudo apt-get install -y "gcc-${GCC_VERSION}" "g++-${GCC_VERSION}" git
+      - name: Install CMake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: ${{ needs.versions.outputs.CMAKE_VERSION }}
+      - name: Resolve declared dependency cache key
+        id: dkyb-dependencies
+        env:
+          DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
+        run: |
+          compiler_version=$("$CXX" -dumpfullversion -dumpversion)
+          cmake \
+            -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
+            -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
+            -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
+            -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
+            -DDKYB_C_COMPILER="$CC" \
+            -DDKYB_CXX_COMPILER="$CXX" \
+            -DDKYB_CXX_COMPILER_ID=GNU \
+            -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
+            -P cmake-common/cmake/DkybDependencyBootstrap.cmake
+          manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
+          common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
+          cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
+          key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore dkyb dependency cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: dkyb-dependencies-${{ steps.dkyb-dependencies.outputs.key }}
+      - name: Resolve declared dependency cache key
+        id: dkyb-dependencies-2
+        env:
+          DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
+        run: |
+          compiler_version=$("$CXX" -dumpfullversion -dumpversion)
+          cmake \
+            -DDKYB_DEPENDENCY_MANIFEST=cmake/DkybDependencies.cmake \
+            -DDKYB_DEPENDENCY_CACHE_ROOT="$DKYB_DEPENDENCY_CACHE_ROOT" \
+            -DDKYB_DEPENDENCY_RESOLVE_ONLY=ON \
+            -DDKYB_DEPENDENCY_FINGERPRINT_FILE="$RUNNER_TEMP/dkyb-dependencies.txt" \
+            -DDKYB_C_COMPILER="$CC" \
+            -DDKYB_CXX_COMPILER="$CXX" \
+            -DDKYB_CXX_COMPILER_ID=GNU \
+            -DDKYB_CXX_COMPILER_VERSION="$compiler_version" \
+            -P cmake-common/cmake/DkybDependencyBootstrap.cmake
+          manifest_hash=$(sha256sum cmake/DkybDependencies.cmake | awk '{print $1}')
+          common_hash=$(find cmake-common/cmake -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
+          cmake_version=$(cmake --version | sed -n '1s/^cmake version //p')
+          key=$(printf '%s\n' "$manifest_hash" "$common_hash" "$(cat "$RUNNER_TEMP/dkyb-dependencies.txt")" "$compiler_version" "$cmake_version" "$(uname -s)-$(uname -m)" | sha256sum | awk '{print $1}')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore dkyb dependency cache
+        uses: actions/cache@v6
+        with:
+          path: build/dkyb-cache
+          key: dkyb-dependencies-${{ steps.dkyb-dependencies-2.outputs.key }}
       - name: Cache gtest
         uses: actions/cache@v6
         id: cache-gtest
         with:
           path: ~/gtest
-          key: ${{ runner.os }}-gtest-latest
+          key: ${{ runner.os }}-gtest-${{ needs.versions.outputs.GTEST_VERSION }}
 
       - name: Install gtest
         env:
@@ -411,11 +268,11 @@ jobs:
             sudo cp lib/*.a /usr/lib
             sudo cp -R ~/gtest/* /usr
           else
-            git clone https://github.com/google/googletest.git
+            git clone --depth 1 --branch "v${GTEST_VERSION}" https://github.com/google/googletest.git
             cd googletest
             mkdir build
             cd build
-            cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" ..
+            cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" ..
             cmake --build .
             mkdir -p ~/gtest
             cmake --install . --prefix ~/gtest
@@ -429,7 +286,7 @@ jobs:
         id: cache-boost
         with:
           path: ~/boost
-          key: ${{ runner.os }}-boost-1.90.0
+          key: ${{ runner.os }}-boost-${{ needs.versions.outputs.BOOST_VERSION }}
 
       - name: Install Boost
         env:
@@ -438,11 +295,8 @@ jobs:
           if [[ "$CACHE_HIT" == 'true' ]]; then
             sudo cp --force --recursive ~/boost/* /usr
           else
-            BOOST_MAJOR=1
-            BOOST_MID=90
-            BOOST_MINOR=0
-            BOOST_VER=${BOOST_MAJOR}_${BOOST_MID}_${BOOST_MINOR}
-            BOOST_VER_DOT=${BOOST_MAJOR}.${BOOST_MID}.${BOOST_MINOR}
+            BOOST_VER=${BOOST_VERSION//./_}
+            BOOST_VER_DOT=${BOOST_VERSION}
             wget --quiet -O boost_${BOOST_VER}.tar.gz https://sourceforge.net/projects/boost/files/boost/${BOOST_VER_DOT}/boost_${BOOST_VER}.tar.gz/download
             tar -xf boost_${BOOST_VER}.tar.gz
             cd boost_${BOOST_VER}
@@ -456,7 +310,171 @@ jobs:
         run: |
           mkdir -p ${{github.workspace}}/TypeTraits/build
           cd ${{github.workspace}}/TypeTraits/build
-          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -Wno-dev -DCMAKE_INSTALL_PREFIX=/usr -S ..
+          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -Wno-dev -DCMAKE_INSTALL_PREFIX=/usr -S ..
+          cmake --build . --parallel $(nproc)
+          sudo cmake --install .
+      - name: Install lcov
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcov
+
+      - name: Configure CMake (coverage)
+        run: |
+          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -B ${{github.workspace}}/${{env.BUILD_DIR}} -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+      - name: Build (coverage)
+        run: cmake --build ${{github.workspace}}/${{env.BUILD_DIR}} --config ${{env.BUILD_TYPE}}
+
+      - name: Test (coverage)
+        run: |
+          TEST_COUNT="$(ctest --test-dir "${{github.workspace}}/${{env.BUILD_DIR}}" -N 2>/dev/null | sed -n 's/^Total Tests: //p' | tail -n1)"
+          if [[ -n "${TEST_COUNT}" && "${TEST_COUNT}" -gt 0 ]]; then
+            ctest --test-dir "${{github.workspace}}/${{env.BUILD_DIR}}" -C "${{env.BUILD_TYPE}}" --output-on-failure
+          else
+            mapfile -t TEST_BINS < <(find "${{github.workspace}}/${{env.BUILD_DIR}}" -type f -perm -111 \( -name 'run_tests' -o -name 'test_*' \) | sort)
+            if [[ ${#TEST_BINS[@]} -eq 0 ]]; then
+              echo "No tests registered in CTest and no test executables found"
+              exit 1
+            fi
+            for t in "${TEST_BINS[@]}"; do
+              echo "Running $t"
+              "$t" --gtest_color=no || "$t"
+            done
+          fi
+
+      - name: Check coverage data files
+        run: |
+          GCDA_COUNT="$(find "${{github.workspace}}/${{env.BUILD_DIR}}" -type f -name '*.gcda' | wc -l)"
+          echo "Found ${GCDA_COUNT} .gcda files"
+          if [[ "${GCDA_COUNT}" -eq 0 ]]; then
+            echo "No .gcda files found. Build tree:"
+            find "${{github.workspace}}/${{env.BUILD_DIR}}" -maxdepth 4 -type d | sed -n '1,120p'
+            exit 1
+          fi
+
+      - name: Create coverage report
+        run: |
+          lcov --capture --gcov-tool "/usr/bin/gcov-${GCC_VERSION}" --ignore-errors inconsistent,mismatch,unused,empty --directory "${{github.workspace}}/${{env.BUILD_DIR}}" --output-file coverage.info --rc branch_coverage=1 --rc geninfo_unexecuted_blocks=1
+          lcov --remove coverage.info           --ignore-errors mismatch,unused,empty           "/usr/*"           "${{github.workspace}}/test/*"           "${{github.workspace}}/DebugTrace/*"           "${{github.workspace}}/TypeTraits/*"           "${{github.workspace}}/ContainerConvert/*"           "*/_deps/*"           --output-file coverage.filtered.info           --rc branch_coverage=1           --rc geninfo_unexecuted_blocks=1
+          genhtml coverage.filtered.info --branch-coverage --ignore-errors source --output-directory coverage-html
+          lcov --summary coverage.filtered.info --ignore-errors mismatch,unused,empty --rc branch_coverage=1 --rc geninfo_unexecuted_blocks=1 | tee coverage-summary.txt
+
+      - name: Publish coverage summary
+        run: |
+          echo "## Unit Test Coverage Report" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          cat coverage-summary.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "HTML report is uploaded as artifact `${{ github.event.repository.name }}-coverage-html-report`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Open `coverage-html/index.html` after download." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ github.event.repository.name }}-unit-test-coverage-report
+          path: |
+            coverage.filtered.info
+            coverage-summary.txt
+            coverage-html/
+          if-no-files-found: error
+
+      - name: Upload HTML coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ github.event.repository.name }}-coverage-html-report
+          path: coverage-html/
+          if-no-files-found: error
+
+  sonar:
+    needs:
+      - build
+      - versions
+    runs-on: ubuntu-latest
+    env:
+      BUILD_DIR: build_sonar
+      BUILD_TYPE: Release
+      GCC_VERSION: ${{ needs.versions.outputs.GCC_VERSION }}
+      GTEST_VERSION: ${{ needs.versions.outputs.GTEST_VERSION }}
+      BOOST_VERSION: ${{ needs.versions.outputs.BOOST_VERSION }}
+      CC: /usr/bin/gcc-${{ needs.versions.outputs.GCC_VERSION }}
+      CXX: /usr/bin/g++-${{ needs.versions.outputs.GCC_VERSION }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: "recursive"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential "gcc-${GCC_VERSION}" "g++-${GCC_VERSION}" ninja-build curl unzip
+      - name: Install CMake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: ${{ needs.versions.outputs.CMAKE_VERSION }}
+
+      - name: Cache gtest
+        uses: actions/cache@v6
+        id: cache-gtest
+        with:
+          path: ~/gtest
+          key: ${{ runner.os }}-gtest-${{ needs.versions.outputs.GTEST_VERSION }}
+
+      - name: Install gtest
+        env:
+          CACHE_HIT: ${{steps.cache-gtest.outputs.cache-hit}}
+        run: |
+          if [[ "$CACHE_HIT" == 'true' ]]; then
+            cd ~/gtest
+            sudo cp lib/*.a /usr/lib
+            sudo cp -R ~/gtest/* /usr
+          else
+            git clone --depth 1 --branch "v${GTEST_VERSION}" https://github.com/google/googletest.git
+            cd googletest
+            mkdir build
+            cd build
+            cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" ..
+            cmake --build .
+            mkdir -p ~/gtest
+            cmake --install . --prefix ~/gtest
+            cd ~/gtest
+            sudo cp lib/*.a /usr/lib
+            sudo cp -R ~/gtest/* /usr
+          fi
+
+      - name: Cache boost
+        uses: actions/cache@v6
+        id: cache-boost
+        with:
+          path: ~/boost
+          key: ${{ runner.os }}-boost-${{ needs.versions.outputs.BOOST_VERSION }}
+
+      - name: Install Boost
+        env:
+          CACHE_HIT: ${{steps.cache-boost.outputs.cache-hit}}
+        run: |
+          if [[ "$CACHE_HIT" == 'true' ]]; then
+            sudo cp --force --recursive ~/boost/* /usr
+          else
+            BOOST_VER=${BOOST_VERSION//./_}
+            BOOST_VER_DOT=${BOOST_VERSION}
+            wget --quiet -O boost_${BOOST_VER}.tar.gz https://sourceforge.net/projects/boost/files/boost/${BOOST_VER_DOT}/boost_${BOOST_VER}.tar.gz/download
+            tar -xf boost_${BOOST_VER}.tar.gz
+            cd boost_${BOOST_VER}
+            mkdir -p ~/boost
+            ./bootstrap.sh --prefix=/home/runner/boost
+            ./b2 install -j $(nproc) --quiet || { echo "Boost build failed"; exit 1; }
+            sudo cp --force --recursive ~/boost/* /usr
+          fi
+
+      - name: Install TypeTraits
+        run: |
+          mkdir -p ${{github.workspace}}/TypeTraits/build
+          cd ${{github.workspace}}/TypeTraits/build
+          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -Wno-dev -DCMAKE_INSTALL_PREFIX=/usr -S ..
           cmake --build . --parallel $(nproc)
           sudo cmake --install .
 
@@ -468,7 +486,7 @@ jobs:
 
       - name: Configure CMake
         run: |
-          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -S . -B "${{env.BUILD_DIR}}" -G Ninja -DCMAKE_BUILD_TYPE="${{env.BUILD_TYPE}}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/cmake-common/cmake/DkybToolchain.cmake" -DDKYB_GCC_VERSION="${GCC_VERSION}" -DDKYB_DEPENDENCY_CACHE_ROOT="${{ github.workspace }}/build/dkyb-cache" -S . -B "${{env.BUILD_DIR}}" -G Ninja -DCMAKE_BUILD_TYPE="${{env.BUILD_TYPE}}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
       - name: Build (captured by build-wrapper)
         run: |
