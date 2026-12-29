@@ -12,8 +12,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake-common/cmake/DkybBuildSettings.cmake)
 dkyb_apply_common_settings(
         EXTRA_CXX_FLAGS "-DBOOST_ALLOW_DEPRECATED_HEADERS" "-DBOOST_BIND_GLOBAL_PLACEHOLDERS"
 )
-dkyb_update_submodules()
 
+include(cmake-common/cmake/DkybDependency.cmake)
+dkyb_initialize_dependencies()
 execute_process(
         COMMAND bash -c "printf \"%s\" $(cat /etc/os-release | grep -E \"^ID=[^\\n]*|^VERSION_ID=[^\\n]*\" | cut -f2 -d= | tr -d '\"')"
         OUTPUT_VARIABLE LINUX_VERSION
