@@ -86,7 +86,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y gcc-14 g++-14 cmake git
     - name: Resolve declared dependency cache key
-      id: dkyb-dependencies
+      id: dkyb-dependencies-2
       env:
         DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
       run: |
@@ -110,7 +110,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: build/dkyb-cache
-        key: dkyb-dependencies-${{ steps.dkyb-dependencies.outputs.key }}
+        key: dkyb-dependencies-${{ steps.dkyb-dependencies-2.outputs.key }}
     - name: Restore gtest cache
       uses: actions/cache@v6
       with:
@@ -214,7 +214,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y gcc-14 g++-14 cmake git
     - name: Resolve declared dependency cache key
-      id: dkyb-dependencies
+      id: dkyb-dependencies-2
       env:
         DKYB_DEPENDENCY_CACHE_ROOT: ${{ github.workspace }}/build/dkyb-cache
       run: |
@@ -238,7 +238,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: build/dkyb-cache
-        key: dkyb-dependencies-${{ steps.dkyb-dependencies.outputs.key }}
+        key: dkyb-dependencies-${{ steps.dkyb-dependencies-2.outputs.key }}
     - name: Cache gtest
       uses: actions/cache@v6
       id: cache-gtest
