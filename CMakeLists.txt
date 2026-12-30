@@ -9,9 +9,7 @@ include(CTest)
 enable_testing()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake-common/cmake/DkybBuildSettings.cmake)
-dkyb_apply_common_settings(
-        EXTRA_CXX_FLAGS "-DBOOST_ALLOW_DEPRECATED_HEADERS" "-DBOOST_BIND_GLOBAL_PLACEHOLDERS"
-)
+dkyb_apply_common_settings()
 
 include(cmake-common/cmake/DkybDependency.cmake)
 dkyb_initialize_dependencies()
@@ -27,13 +25,11 @@ set(BUILD_SHARED_LIBS OFF)
 set(CMAKE_EXE_LINKER_FLAGS "-static")
 
 include_directories(
-        ${Boost_INCLUDE_DIRS}
         BEFORE SYSTEM ${CMAKE_SOURCE_DIR}/include
         system
 )
 link_directories(
         /usr/local/lib
-        ${Boost_LIBRARY_DIR_RELEASE}
         system
 )
 
