@@ -1,3 +1,7 @@
 [submodule "cmake-common"]
 	path = cmake-common
 	url = git@github.com:kingkybel/CMakeCommon.git
+[submodule "TypeTraits"]
+	path = TypeTraits
+	url = git@github.com:kingkybel/TypeTraits.git
+	branch = main
